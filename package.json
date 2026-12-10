@@ -1,12 +1,12 @@
 {
   "name": "restock-announcements-bot",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
-  "description": "Discord restock announcements with webhook automation, Buy Now buttons and admin dashboard",
+  "description": "Discord restock announcement bot with customizable embeds and Buy Now buttons",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js && node --check admin.js"
+    "check": "node --check index.js"
   },
   "engines": {
     "node": ">=20.11.0"
