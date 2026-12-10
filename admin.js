@@ -86,7 +86,7 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
         if (!Number.isFinite(stock) || stock < 0) return sendJson(res, 400, { error: 'stock must be a non-negative number.' });
         const nowAvailable = body.inStock === undefined ? stock > 0 : Boolean(body.inStock);
         const shouldNotify = !product.inStock && nowAvailable;
-        product.inStock = nowAvailable;
+        product.inStock = shouldNotify ? false : nowAvailable;
         product.lastStock = stock;
         product.lastCheckedAt = new Date().toISOString();
         if (body.price !== undefined) product.price = String(body.price).slice(0, 100);
@@ -111,6 +111,7 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
         const message = await channel.send({ embeds: [makeEmbed(guild, data, cfg(product.guildId).settings)], components, allowedMentions: { parse: [] } });
         db.__meta.history.unshift({ id: message.id, guildId: product.guildId, channelId: product.channelId, product: data.product, price: data.price, stock, source: 'webhook', createdAt: new Date().toISOString(), messageUrl: message.url });
         db.__meta.history = db.__meta.history.slice(0, 300);
+        product.inStock = true;
         save();
         return sendJson(res, 200, { ok: true, notified: true, messageUrl: message.url });
       }
