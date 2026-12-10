@@ -1,7 +1,7 @@
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
-const { startAdmin } = require('./admin');
+const { startWebhook } = require('./webhook');
 const {
   Client, GatewayIntentBits, PermissionFlagsBits, ChannelType, EmbedBuilder,
   ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle,
@@ -118,12 +118,11 @@ const commands = [
 ];
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-// Start the web dashboard independently of Discord command registration.
-// This keeps /admin available even if Discord's API is temporarily unavailable.
+// Start the restock webhook independently of Discord command registration.
 try {
-  startAdmin({ client, db, save, makeEmbed, cfg });
+  startWebhook({ client, db, save, makeEmbed, cfg });
 } catch (error) {
-  console.error('Admin dashboard failed to start:', error);
+  console.error('Restock webhook failed to start:', error);
 }
 
 client.once('ready', async () => {
