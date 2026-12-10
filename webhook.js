@@ -13,6 +13,10 @@ function startWebhook({ client, db, save, makeEmbed, cfg }) {
   db.__meta ||= { products: {}, history: [] };
   db.__meta.products ||= {};
   db.__meta.history ||= [];
+  if (db.__meta.sellauth) {
+    delete db.__meta.sellauth;
+    save();
+  }
 
   const sendJson = (res, status, value) => {
     res.writeHead(status, {
