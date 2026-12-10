@@ -15,6 +15,40 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
   db.__meta.products ||= {};
   db.__meta.history ||= [];
 
+
+  const sellAuthConfig = () => db.__meta.sellauth || {};
+  const decryptSellAuthKey = () => {
+    const stored = sellAuthConfig().apiKey;
+    if (!stored || !stored.iv || !stored.tag || !stored.data) return '';
+    try {
+      const key = crypto.scryptSync(password, 'restock-admin-sellauth:' + username, 32);
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(stored.iv, 'hex'));
+      decipher.setAuthTag(Buffer.from(stored.tag, 'hex'));
+      return Buffer.concat([decipher.update(Buffer.from(stored.data, 'hex')), decipher.final()]).toString('utf8');
+    } catch { return ''; }
+  };
+  const encryptSellAuthKey = value => {
+    const key = crypto.scryptSync(password, 'restock-admin-sellauth:' + username, 32);
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const data = Buffer.concat([cipher.update(String(value), 'utf8'), cipher.final()]);
+    return { iv: iv.toString('hex'), tag: cipher.getAuthTag().toString('hex'), data: data.toString('hex') };
+  };
+  const sellAuthRequest = async (apiKey, route) => {
+    const response = await fetch('https://api.sellauth.com/v1' + route, {
+      headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
+      signal: AbortSignal.timeout(12000),
+    });
+    const raw = await response.text();
+    let payload;
+    try { payload = JSON.parse(raw); } catch { payload = { message: raw.slice(0, 300) }; }
+    if (!response.ok) {
+      const error = new Error(payload.message || payload.error || ('SellAuth returned HTTP ' + response.status));
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  };
   const sendJson = (res, status, value) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(value));
@@ -53,23 +87,27 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
   };
   const page = () => [
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Restock Admin</title>',
-    '<style>*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#e8ecf7;font:15px system-ui}main{max-width:1100px;margin:auto;padding:26px}h1{margin:0}.muted{color:#9aa6c3}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0}.card,section{background:#141c31;border:1px solid #293653;border-radius:14px;padding:17px;margin-bottom:15px}.num{font-size:28px;font-weight:700}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}label{display:grid;gap:5px;color:#aeb9d2;font-size:13px}input,button{font:inherit;border-radius:9px;padding:11px;border:1px solid #354566;background:#0e1629;color:white}button{background:#5267ed;border:0;cursor:pointer;font-weight:650}.danger{background:#a63848}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{text-align:left;padding:10px 8px;border-bottom:1px solid #293653}th{font-size:12px;color:#9aa6c3}.pill{color:#8ee0bd}.wide{grid-column:1/-1}@media(max-width:650px){main{padding:14px}table{font-size:12px}}</style></head><body><main>',
+    '<style>*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#17264a 0,#0b1020 48%);color:#e8ecf7;font:15px system-ui}main{max-width:1180px;margin:auto;padding:28px}h1{margin:0;font-size:30px;letter-spacing:-.6px}h2{margin:0 0 14px;font-size:18px}.muted{color:#9aa6c3}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0}.card,section{background:linear-gradient(145deg,#17223a,#121a2e);border:1px solid #293b5e;border-radius:16px;padding:19px;margin-bottom:16px;box-shadow:0 8px 24px #0002}.num{font-size:30px;font-weight:750;margin-top:4px}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}label{display:grid;gap:6px;color:#aeb9d2;font-size:13px}input,select,button{font:inherit;border-radius:10px;padding:12px;border:1px solid #354566;background:#0c1528;color:white;min-width:0}input:focus,select:focus{outline:2px solid #657bff;border-color:transparent}button{background:#586df4;border:0;cursor:pointer;font-weight:650;transition:filter .15s}button:hover{filter:brightness(1.12)}.secondary{background:#263754}.danger{background:#a63848}.wide{grid-column:1/-1}.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.status{font-size:13px;color:#aab7d3}.hint{font-size:12px;color:#8e9dbb;line-height:1.5}.topline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{text-align:left;padding:11px 8px;border-bottom:1px solid #293653;overflow-wrap:anywhere}th{font-size:12px;color:#9aa6c3}.pill{color:#8ee0bd}.tablewrap{overflow-x:auto}@media(max-width:650px){main{padding:14px}h1{font-size:25px}table{font-size:12px}.card,section{padding:14px}}</style></head><body><main>',
     '<h1>Restock Admin</h1><p class="muted">Manage products, automatic alerts and announcement history.</p>',
     '<div class="stats"><div class="card">Products<div class="num" id="nProducts">—</div></div><div class="card">Enabled<div class="num" id="nEnabled">—</div></div><div class="card">Announcements<div class="num" id="nAnnouncements">—</div></div><div class="card">Automatic<div class="num" id="nAutomatic">—</div></div></div>',
-    '<section><h2>Register product</h2><form id="productForm">',
+    '<section><div class="topline"><h2>SellAuth connection</h2><span id="sellAuthState" class="status">Not connected</span></div><p class="hint">Connect your SellAuth store to use its API. Your key is encrypted before it is saved and is never sent back to the browser.</p><form id="sellAuthForm"><label class="wide">SellAuth API key<input name="apiKey" type="password" autocomplete="new-password" placeholder="Paste your SellAuth API key"></label><label>Shop<select name="shopId" id="sellAuthShop"><option value="">Test connection to load shops</option></select></label><div class="actions wide"><button type="button" id="testSellAuth">Test connection</button><button type="submit">Save connection</button><button type="button" class="danger" id="removeSellAuth">Remove key</button><span id="sellAuthNotice" class="status"></span></div></form></section>',
+    '<section><h2>Register product</h2><form id="productForm">'
     '<label>Product / SKU ID<input name="id" required maxlength="100"></label><label>Product name<input name="name" required maxlength="120"></label>',
     '<label>Price<input name="price" placeholder="$19.99"></label><label>Discord Server ID<input name="guildId" required></label>',
     '<label>Announcement Channel ID<input name="channelId" required></label><label>Buy URL<input name="buyUrl" type="url"></label>',
     '<label class="wide">Image URL<input name="image" type="url"></label><div class="wide"><button>Save product</button> <span id="notice" class="muted"></span></div></form></section>',
     '<section><h2>Products</h2><div id="products">Loading…</div></section><section><h2>Recent announcements</h2><div id="history">Loading…</div></section>',
     '<p class="muted">Webhook endpoint: <code>/webhook/restock</code>. Use the x-restock-secret header.</p></main><script>',
-    'const auth="";',
-    'async function api(url,options={}){const r=await fetch(url,{...options,headers:{Authorization:auth,"Content-Type":"application/json",...(options.headers||{})}});if(!r.ok)throw Error((await r.text()).slice(0,200));return r.json()}',
+    'async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});if(!r.ok)throw Error((await r.text()).slice(0,200));return r.json()}',
     'function esc(s){return String(s??"").replace(/[&<>"]/g,c=>c==="&"?"&amp;":c==="<"?"&lt;":c===">"?"&gt;":"&quot;")}',
     'async function load(){try{const [s,p,h]=await Promise.all([api("/api/stats"),api("/api/products"),api("/api/history")]);nProducts.textContent=s.products;nEnabled.textContent=s.enabled;nAnnouncements.textContent=s.announcements;nAutomatic.textContent=s.automatic;',
     'products.innerHTML=p.length?"<table><tr><th>Product</th><th>Stock</th><th>Server / Channel</th><th>Action</th></tr>"+p.map(x=>"<tr><td>"+esc(x.name)+"<br><small>"+esc(x.id)+"</small></td><td>"+(x.inStock?"<span class=pill>In stock</span>":"Out of stock")+" ("+esc(x.lastStock)+")</td><td>"+esc(x.guildId)+"<br>"+esc(x.channelId)+"</td><td><button class=danger onclick="removeProduct(\\x27"+encodeURIComponent(x.id)+"\\x27)">Delete</button></td></tr>").join("")+"</table>":"No products registered.";history.innerHTML=h.length?"<table><tr><th>Product</th><th>Price</th><th>Stock</th><th>Source</th><th>Time</th></tr>"+h.slice(0,30).map(x=>"<tr><td>"+esc(x.product)+"</td><td>"+esc(x.price)+"</td><td>"+esc(x.stock)+"</td><td>"+esc(x.source)+"</td><td>"+esc(new Date(x.createdAt).toLocaleString())+"</td></tr>").join("")+"</table>":"No announcements yet.";}catch(e){alert(e.message)}}',
     'async function removeProduct(id){if(!confirm("Delete this product?"))return;await api("/api/products/"+id,{method:"DELETE"});load()}',
-    'productForm.addEventListener("submit",async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(productForm));try{await api("/api/products",{method:"POST",body:JSON.stringify(data)});productForm.reset();notice.textContent="Saved.";load()}catch(err){notice.textContent=err.message}});load();',
+    'async function loadSellAuth(){try{const s=await api("/api/sellauth/status");sellAuthState.textContent=s.configured?"API key saved":"Not connected";if(s.shopId)sellAuthShop.dataset.selected=s.shopId}catch(e){sellAuthNotice.textContent=e.message}}',
+    'async function testSellAuth(){sellAuthNotice.textContent="Testing API key…";try{const result=await api("/api/sellauth/test",{method:"POST"});sellAuthShop.innerHTML="<option value=\"\">Choose your shop</option>"+result.shops.map(s=>"<option value=\""+esc(s.id)+"\">"+esc(s.name)+" ("+esc(s.subdomain)+")</option>").join("");const saved=await api("/api/sellauth/status");if(saved.shopId)sellAuthShop.value=String(saved.shopId);sellAuthNotice.textContent="Connected. "+result.shops.length+" shop(s) found.";sellAuthState.textContent="Connected"}catch(e){sellAuthNotice.textContent=e.message;sellAuthState.textContent="Connection failed"}}',
+    'testSellAuth.addEventListener("click",testSellAuth);sellAuthForm.addEventListener("submit",async e=>{e.preventDefault();try{const data=Object.fromEntries(new FormData(sellAuthForm));await api("/api/sellauth/config",{method:"POST",body:JSON.stringify(data)});sellAuthForm.elements.apiKey.value="";sellAuthNotice.textContent="SellAuth settings saved.";loadSellAuth()}catch(err){sellAuthNotice.textContent=err.message}});',
+    'removeSellAuth.addEventListener("click",async()=>{if(!confirm("Remove the saved SellAuth API key?"))return;try{await api("/api/sellauth/config",{method:"POST",body:JSON.stringify({clear:true})});sellAuthShop.innerHTML="<option value=\"\">Test connection to load shops</option>";sellAuthNotice.textContent="API key removed.";loadSellAuth()}catch(e){sellAuthNotice.textContent=e.message}});',
+    'productForm.addEventListener("submit",async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(productForm));try{await api("/api/products",{method:"POST",body:JSON.stringify(data)});productForm.reset();notice.textContent="Saved.";load()}catch(err){notice.textContent=err.message}});loadSellAuth();load();',
     '</script></body></html>'
   ].join('');
   const server = http.createServer(async (req, res) => {
@@ -123,6 +161,41 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
       if (url.pathname === '/admin' || url.pathname === '/admin/') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(page());
+      }
+      if (url.pathname === '/api/sellauth/status' && req.method === 'GET') {
+        const config = sellAuthConfig();
+        return sendJson(res, 200, { configured: Boolean(config.apiKey), shopId: config.shopId || '' });
+      }
+      if (url.pathname === '/api/sellauth/config' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (body.clear) {
+          delete db.__meta.sellauth;
+          save();
+          return sendJson(res, 200, { ok: true });
+        }
+        const apiKey = String(body.apiKey || '').trim();
+        const shopId = String(body.shopId || '').trim();
+        const existingKey = decryptSellAuthKey();
+        const keyToSave = apiKey || existingKey;
+        if (!keyToSave) return sendJson(res, 400, { error: 'Paste a SellAuth API key first.' });
+        if (apiKey) {
+          const shops = await sellAuthRequest(apiKey, '/shops');
+          if (!Array.isArray(shops)) return sendJson(res, 502, { error: 'SellAuth returned an unexpected shop list.' });
+          if (shopId && !shops.some(shop => String(shop.id) === shopId)) return sendJson(res, 400, { error: 'Selected shop is not available to this API key.' });
+        }
+        db.__meta.sellauth ||= {};
+        if (apiKey) db.__meta.sellauth.apiKey = encryptSellAuthKey(apiKey);
+        db.__meta.sellauth.shopId = shopId || db.__meta.sellauth.shopId || '';
+        save();
+        return sendJson(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/sellauth/test' && req.method === 'POST') {
+        const body = await readBody(req);
+        const apiKey = String(body.apiKey || '').trim() || decryptSellAuthKey();
+        if (!apiKey) return sendJson(res, 400, { error: 'Enter your SellAuth API key and try again.' });
+        const shops = await sellAuthRequest(apiKey, '/shops');
+        if (!Array.isArray(shops)) return sendJson(res, 502, { error: 'SellAuth returned an unexpected shop list.' });
+        return sendJson(res, 200, { ok: true, shops: shops.map(shop => ({ id: shop.id, name: shop.name, subdomain: shop.subdomain, url: shop.url })) });
       }
       if (url.pathname === '/api/products' && req.method === 'GET') return sendJson(res, 200, Object.values(db.__meta.products));
       if (url.pathname === '/api/products' && req.method === 'POST') {
