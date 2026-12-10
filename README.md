@@ -2,6 +2,23 @@
 
 Discord.js v14 bot with automatic restock webhooks, Buy Now buttons and a password-protected admin dashboard.
 
+## Deploy on Railway
+
+1. Create a Railway project and deploy this GitHub repository.
+2. In the service Variables tab, add:
+   - `DISCORD_TOKEN` — your Discord bot token
+   - `CLIENT_ID` — your Discord application ID
+   - `ADMIN_USER` — dashboard username
+   - `ADMIN_PASSWORD` — a long unique password
+   - `WEBHOOK_SECRET` — a long random webhook secret
+   - `DATA_DIR=/app/data`
+   - `DASHBOARD_HOST=0.0.0.0`
+3. Railway provides the `PORT` variable. The dashboard listens on it automatically; do not hard-code a port.
+4. Generate a public domain for the Railway service in Networking. Use that HTTPS domain for the store webhook URL: `https://YOUR-RAILWAY-DOMAIN/webhook/restock`.
+5. Add a Railway Volume mounted at `/app/data` so product configuration and announcement history survive redeploys/restarts.
+
+The dashboard is served at `https://YOUR-RAILWAY-DOMAIN/admin`. Protect it with the dashboard credentials and keep the password secret. The webhook endpoint is authenticated separately by `WEBHOOK_SECRET`.
+
 ## Requirements
 - Node.js 20.11.0+
 - Discord application and bot token
