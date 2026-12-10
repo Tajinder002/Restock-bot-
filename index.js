@@ -155,7 +155,10 @@ client.on('interactionCreate', async i => {
         const me = await i.guild.members.fetchMe();
         if (!channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) return i.editReply(`I need View Channel, Send Messages and Embed Links in <#${channel.id}>.`);
         const components = buyUrl ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Buy Now').setStyle(ButtonStyle.Link).setURL(buyUrl))] : [];
-        await channel.send({ embeds: [makeEmbed(i.guild, { product, price, stock, message, image }, c.settings)], components, allowedMentions: { parse: [] } });
+        const sentMessage = await channel.send({ embeds: [makeEmbed(i.guild, { product, price, stock, message, image }, c.settings)], components, allowedMentions: { parse: [] } });
+        db.__meta.history.unshift({ id: sentMessage.id, guildId: i.guild.id, channelId: channel.id, product, price, stock, source: 'manual', createdAt: new Date().toISOString(), messageUrl: sentMessage.url });
+        db.__meta.history = db.__meta.history.slice(0, 300);
+        save();
         return i.editReply(`Restock announcement for **${product}** posted in <#${channel.id}>.`);
       }
     }
