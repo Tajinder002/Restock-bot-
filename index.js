@@ -1,7 +1,6 @@
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
-const { startWebhook } = require('./webhook');
 const {
   Client, GatewayIntentBits, PermissionFlagsBits, ChannelType, EmbedBuilder,
   ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle,
@@ -10,11 +9,8 @@ const {
 } = require('discord.js');
 
 const TOKEN = process.env.DISCORD_TOKEN;
-const CLIENT_ID = process.env.CLIENT_ID;
-const DATA_DIR = process.env.DATA_DIR || __dirname;
-const DATA_FILE = path.join(DATA_DIR, 'restock-data.json');
-if (!TOKEN || !CLIENT_ID) throw new Error('Set DISCORD_TOKEN and CLIENT_ID in your .env file.');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+const DATA_FILE = path.join(__dirname, 'restock-data.json');
+if (!TOKEN) throw new Error('Set DISCORD_TOKEN in your environment.');
 
 const DEFAULTS = Object.freeze({
   authorText: '{server} • RESTOCK ALERT',
@@ -35,6 +31,9 @@ const FIELDS = {
 };
 let db = {};
 try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { db = {}; }
+db.__meta ||= { products: {}, history: [] };
+db.__meta.products ||= {};
+db.__meta.history ||= [];
 function save() { fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2)); }
 function cfg(guildId) {
   if (!db[guildId]) db[guildId] = { channelId: null, settings: { ...DEFAULTS } };
@@ -118,17 +117,11 @@ const commands = [
 ];
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-// Start the restock webhook independently of Discord command registration.
-try {
-  startWebhook({ client, db, save, makeEmbed, cfg });
-} catch (error) {
-  console.error('Restock webhook failed to start:', error);
-}
 
 client.once('ready', async () => {
   console.log(`Logged in as ${client.user.tag}`);
   try {
-    await new REST({ version: '10' }).setToken(TOKEN).put(Routes.applicationCommands(CLIENT_ID), { body: commands });
+    await new REST({ version: '10' }).setToken(TOKEN).put(Routes.applicationCommands(client.application.id), { body: commands });
     console.log('Restock slash commands registered.');
   } catch (e) {
     console.error('Command registration failed:', e);
