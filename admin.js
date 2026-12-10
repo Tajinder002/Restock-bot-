@@ -63,7 +63,7 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
     '<label class="wide">Image URL<input name="image" type="url"></label><div class="wide"><button>Save product</button> <span id="notice" class="muted"></span></div></form></section>',
     '<section><h2>Products</h2><div id="products">Loading…</div></section><section><h2>Recent announcements</h2><div id="history">Loading…</div></section>',
     '<p class="muted">Webhook endpoint: <code>/webhook/restock</code>. Use the x-restock-secret header.</p></main><script>',
-    'const auth="Basic "+btoa(prompt("Admin username:")+":"+prompt("Admin password:"));',
+    'const auth="";',
     'async function api(url,options={}){const r=await fetch(url,{...options,headers:{Authorization:auth,"Content-Type":"application/json",...(options.headers||{})}});if(!r.ok)throw Error((await r.text()).slice(0,200));return r.json()}',
     'function esc(s){return String(s??"").replace(/[&<>"]/g,c=>c==="&"?"&amp;":c==="<"?"&lt;":c===">"?"&gt;":"&quot;")}',
     'async function load(){try{const [s,p,h]=await Promise.all([api("/api/stats"),api("/api/products"),api("/api/history")]);nProducts.textContent=s.products;nEnabled.textContent=s.enabled;nAnnouncements.textContent=s.announcements;nAutomatic.textContent=s.automatic;',
