@@ -117,13 +117,23 @@ const commands = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).toJSON(),
 ];
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+// Start the web dashboard independently of Discord command registration.
+// This keeps /admin available even if Discord's API is temporarily unavailable.
+try {
+  startAdmin({ client, db, save, makeEmbed, cfg });
+} catch (error) {
+  console.error('Admin dashboard failed to start:', error);
+}
+
 client.once('ready', async () => {
   console.log(`Logged in as ${client.user.tag}`);
   try {
     await new REST({ version: '10' }).setToken(TOKEN).put(Routes.applicationCommands(CLIENT_ID), { body: commands });
     console.log('Restock slash commands registered.');
-  startAdmin({ client, db, save, makeEmbed, cfg });
-  } catch (e) { console.error('Command registration failed:', e); }
+  } catch (e) {
+    console.error('Command registration failed:', e);
+  }
 });
 client.on('interactionCreate', async i => {
   try {
