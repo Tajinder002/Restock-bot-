@@ -65,7 +65,7 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
     '<p class="muted">Webhook endpoint: <code>/webhook/restock</code>. Use the x-restock-secret header.</p></main><script>',
     'const auth="Basic "+btoa(prompt("Admin username:")+":"+prompt("Admin password:"));',
     'async function api(url,options={}){const r=await fetch(url,{...options,headers:{Authorization:auth,"Content-Type":"application/json",...(options.headers||{})}});if(!r.ok)throw Error((await r.text()).slice(0,200));return r.json()}',
-    'function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",\\"":"&quot;"}[c]))}',
+    'function esc(s){return String(s??"").replace(/[&<>"]/g,c=>c==="&"?"&amp;":c==="<"?"&lt;":c===">"?"&gt;":"&quot;")}',
     'async function load(){try{const [s,p,h]=await Promise.all([api("/api/stats"),api("/api/products"),api("/api/history")]);nProducts.textContent=s.products;nEnabled.textContent=s.enabled;nAnnouncements.textContent=s.announcements;nAutomatic.textContent=s.automatic;',
     'products.innerHTML=p.length?"<table><tr><th>Product</th><th>Stock</th><th>Server / Channel</th><th>Action</th></tr>"+p.map(x=>"<tr><td>"+esc(x.name)+"<br><small>"+esc(x.id)+"</small></td><td>"+(x.inStock?"<span class=pill>In stock</span>":"Out of stock")+" ("+esc(x.lastStock)+")</td><td>"+esc(x.guildId)+"<br>"+esc(x.channelId)+"</td><td><button class=danger onclick=\\"removeProduct(\\x27"+encodeURIComponent(x.id)+"\\x27)\\">Delete</button></td></tr>").join("")+"</table>":"No products registered.";history.innerHTML=h.length?"<table><tr><th>Product</th><th>Price</th><th>Stock</th><th>Source</th><th>Time</th></tr>"+h.slice(0,30).map(x=>"<tr><td>"+esc(x.product)+"</td><td>"+esc(x.price)+"</td><td>"+esc(x.stock)+"</td><td>"+esc(x.source)+"</td><td>"+esc(new Date(x.createdAt).toLocaleString())+"</td></tr>").join("")+"</table>":"No announcements yet.";}catch(e){alert(e.message)}}',
     'async function removeProduct(id){if(!confirm("Delete this product?"))return;await api("/api/products/"+id,{method:"DELETE"});load()}',
@@ -130,14 +130,14 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
         const name = String(body.name || '').trim();
         const guildId = String(body.guildId || '').trim();
         const channelId = String(body.channelId || '').trim();
-        if (!id || !name || !/^\\d{17,20}$/.test(guildId) || !/^\\d{17,20}$/.test(channelId)) return sendJson(res, 400, { error: 'Product name/ID and valid Discord server/channel IDs are required.' });
+        if (!id || !name || !/^\d{17,20}$/.test(guildId) || !/^\d{17,20}$/.test(channelId)) return sendJson(res, 400, { error: 'Product name/ID and valid Discord server/channel IDs are required.' });
         if (body.buyUrl && !validUrl(body.buyUrl)) return sendJson(res, 400, { error: 'Buy URL must be HTTP or HTTPS.' });
         const old = db.__meta.products[id] || {};
         db.__meta.products[id] = { id, name: name.slice(0, 120), guildId, channelId, price: String(body.price || '').slice(0, 100), buyUrl: validUrl(body.buyUrl), image: validUrl(body.image), enabled: true, inStock: Boolean(old.inStock), lastStock: Number(old.lastStock || 0), lastCheckedAt: old.lastCheckedAt || null };
         save();
         return sendJson(res, 201, db.__meta.products[id]);
       }
-      const match = url.pathname.match(/^\\/api\\/products\\/([^/]+)$/);
+      const match = url.pathname.match(/^\/api\/products\/([^/]+)$/);
       if (match && req.method === 'DELETE') {
         delete db.__meta.products[decodeURIComponent(match[1])];
         save();
