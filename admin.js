@@ -9,8 +9,8 @@ function startAdmin({ client, db, save, makeEmbed, cfg }) {
   const secret = process.env.WEBHOOK_SECRET || '';
   const username = process.env.ADMIN_USER || 'admin';
   const password = process.env.ADMIN_PASSWORD || '';
-  const host = process.env.DASHBOARD_HOST || '127.0.0.1';
-  const port = Number(process.env.DASHBOARD_PORT || 3000);
+  const host = process.env.DASHBOARD_HOST || '0.0.0.0';
+  const port = Number(process.env.PORT || process.env.DASHBOARD_PORT || 3000);
   db.__meta ||= { products: {}, history: [] };
   db.__meta.products ||= {};
   db.__meta.history ||= [];
