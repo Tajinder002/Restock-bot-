@@ -1,6 +1,7 @@
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
+const { startAdmin } = require('./admin');
 const {
   Client, GatewayIntentBits, PermissionFlagsBits, ChannelType, EmbedBuilder,
   ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle,
@@ -111,7 +112,8 @@ const commands = [
       .addStringOption(o => o.setName('price').setDescription('Product price').setRequired(true).setMaxLength(256))
       .addIntegerOption(o => o.setName('stock').setDescription('Available quantity').setRequired(true).setMinValue(1))
       .addStringOption(o => o.setName('message').setDescription('Announcement message').setMaxLength(1500))
-      .addStringOption(o => o.setName('image').setDescription('Product image URL (optional)').setMaxLength(1000)))
+      .addStringOption(o => o.setName('image').setDescription('Product image URL (optional)').setMaxLength(1000))
+      .addStringOption(o => o.setName('buy_url').setDescription('Buy Now button URL (optional)').setMaxLength(1000)))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).toJSON(),
 ];
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -120,6 +122,7 @@ client.once('ready', async () => {
   try {
     await new REST({ version: '10' }).setToken(TOKEN).put(Routes.applicationCommands(CLIENT_ID), { body: commands });
     console.log('Restock slash commands registered.');
+  startAdmin({ client, db, save, makeEmbed, cfg });
   } catch (e) { console.error('Command registration failed:', e); }
 });
 client.on('interactionCreate', async i => {
@@ -141,14 +144,18 @@ client.on('interactionCreate', async i => {
         const stock = i.options.getInteger('stock', true);
         const message = i.options.getString('message')?.trim() || 'Our product has just been restocked!';
         const rawImage = i.options.getString('image')?.trim() || '';
+        const rawBuyUrl = i.options.getString('buy_url')?.trim() || '';
         let image = '';
         if (rawImage) { try { const u = new URL(rawImage); if (!['http:', 'https:'].includes(u.protocol)) throw new Error(); image = u.toString(); } catch { return i.reply({ content: 'Image must be a valid HTTP or HTTPS URL.', flags: MessageFlags.Ephemeral }); } }
+        let buyUrl = '';
+        if (rawBuyUrl) { try { const u = new URL(rawBuyUrl); if (!['http:', 'https:'].includes(u.protocol)) throw new Error(); buyUrl = u.toString(); } catch { return i.reply({ content: 'Buy URL must be a valid HTTP or HTTPS URL.', flags: MessageFlags.Ephemeral }); } }
         await i.deferReply({ flags: MessageFlags.Ephemeral });
         const channel = await i.guild.channels.fetch(c.channelId).catch(() => null);
         if (!channel || channel.type !== ChannelType.GuildText) { c.channelId = null; save(); return i.editReply('Saved announcement channel is missing. Run `/restock setup` again.'); }
         const me = await i.guild.members.fetchMe();
         if (!channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) return i.editReply(`I need View Channel, Send Messages and Embed Links in <#${channel.id}>.`);
-        await channel.send({ embeds: [makeEmbed(i.guild, { product, price, stock, message, image }, c.settings)], allowedMentions: { parse: [] } });
+        const components = buyUrl ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Buy Now').setStyle(ButtonStyle.Link).setURL(buyUrl))] : [];
+        await channel.send({ embeds: [makeEmbed(i.guild, { product, price, stock, message, image }, c.settings)], components, allowedMentions: { parse: [] } });
         return i.editReply(`Restock announcement for **${product}** posted in <#${channel.id}>.`);
       }
     }
